@@ -634,4 +634,16 @@ UniValue getstakingstatus(const UniValue& params, bool fHelp)
 
     return obj;
 }
+
+UniValue getstakinginfo(const UniValue& params, bool fHelp)
+{
+    if (fHelp || params.size() != 0)
+        throw runtime_error(
+            "getstakinginfo\n"
+            "\nAlias for getstakingstatus (PIVX-compatible RPC name).\n"
+            "\nExamples:\n" +
+            HelpExampleCli("getstakinginfo", "") + HelpExampleRpc("getstakinginfo", ""));
+
+    return getstakingstatus(params, false);
+}
 #endif // ENABLE_WALLET
