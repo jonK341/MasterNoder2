@@ -261,6 +261,16 @@ void CMasternodeSync::Process()
     if (Params().NetworkID() != CBaseChainParams::REGTEST &&
         !IsBlockchainSynced() && RequestedMasternodeAssets > MASTERNODE_SYNC_SPORKS) return;
 
+    // Small networks / single-masternode chains: no winner broadcasts arrive, so
+    // lastMasternodeWinner stays 0. Once every peer is fulfilled, the in-loop
+    // MNW timeout after HasFulfilledRequest("mnwsync") never runs. Advance here.
+    if (RequestedMasternodeAssets == MASTERNODE_SYNC_MNW && lastMasternodeWinner == 0 &&
+        GetTime() - nAssetSyncStarted > MASTERNODE_SYNC_TIMEOUT * 5) {
+        LogPrint("masternode", "CMasternodeSync::Process - MNW stage timeout (no winners), advancing\n");
+        GetNextAsset();
+        return;
+    }
+
     TRY_LOCK(cs_vNodes, lockRecv);
     if (!lockRecv) return;
 
