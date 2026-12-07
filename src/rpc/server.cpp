@@ -17,6 +17,7 @@
 #include "utilstrencodings.h"
 
 #include <boost/bind.hpp>
+using namespace boost::placeholders;
 #include <boost/filesystem.hpp>
 #include <boost/iostreams/concepts.hpp>
 #include <boost/iostreams/stream.hpp>

@@ -13,6 +13,7 @@
 
 #include "addrman.h"
 #include "chainparams.h"
+#include "util.h"
 #include "clientversion.h"
 #include "miner.h"
 #include "obfuscation.h"
@@ -1144,7 +1145,11 @@ void ThreadMapPort()
     struct IGDdatas data;
     int r;
 
+#if (defined(MINIUPNPC_API_VERSION) && MINIUPNPC_API_VERSION >= 18) || defined(__linux__)
+    r = UPNP_GetValidIGD(devlist, &urls, &data, lanaddr, sizeof(lanaddr), nullptr, 0);
+#else
     r = UPNP_GetValidIGD(devlist, &urls, &data, lanaddr, sizeof(lanaddr));
+#endif
     if (r == 1) {
         if (fDiscover) {
             char externalIPAddress[40];
