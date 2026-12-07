@@ -743,23 +743,40 @@ void AllocateFileRange(FILE* file, unsigned int offset, unsigned int length)
 
 void ShrinkDebugFile()
 {
-    // Scroll debug.log if it's getting too big
+    // Scroll debug.log if it's getting too big (default 10MB; force at 50MB)
     boost::filesystem::path pathLog = GetDataDir() / "debug.log";
-    FILE* file = fopen(pathLog.string().c_str(), "r");
-    if (file && boost::filesystem::file_size(pathLog) > 10 * 1000000) {
-        // Restart the file with some of the end
-        std::vector<char> vch(200000, 0);
-        fseek(file, -((long)vch.size()), SEEK_END);
-        int nBytes = fread(vch.data(), 1, vch.size(), file);
-        fclose(file);
+    if (!boost::filesystem::exists(pathLog))
+        return;
+    uintmax_t size = 0;
+    try {
+        size = boost::filesystem::file_size(pathLog);
+    } catch (...) {
+        return;
+    }
+    const uintmax_t softLimit = 10ULL * 1000000ULL;
+    const uintmax_t hardLimit = 50ULL * 1000000ULL;
+    if (size <= softLimit)
+        return;
 
-        file = fopen(pathLog.string().c_str(), "w");
-        if (file) {
-            fwrite(vch.data(), 1, nBytes, file);
-            fclose(file);
-        }
-    } else if (file != NULL)
+    FILE* file = fopen(pathLog.string().c_str(), "rb");
+    if (!file)
+        return;
+    // Keep last 5MB (or 200KB minimum for tiny soft shrink)
+    size_t keep = (size >= hardLimit) ? (5ULL * 1000000ULL) : 200000ULL;
+    if (keep > size)
+        keep = static_cast<size_t>(size);
+    std::vector<char> vch(keep, 0);
+    fseek(file, -static_cast<long>(keep), SEEK_END);
+    int nBytes = fread(vch.data(), 1, vch.size(), file);
+    fclose(file);
+
+    file = fopen(pathLog.string().c_str(), "wb");
+    if (file) {
+        fwrite(vch.data(), 1, nBytes, file);
         fclose(file);
+        LogPrintf("ShrinkDebugFile: truncated debug.log from %llu to %d bytes\n",
+                  (unsigned long long)size, nBytes);
+    }
 }
 
 #ifdef WIN32

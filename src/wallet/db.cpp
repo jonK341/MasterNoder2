@@ -12,6 +12,8 @@
 #include "utilstrencodings.h"
 
 #include <stdint.h>
+#include <ctime>
+#include <string>
 
 #ifndef WIN32
 #include <sys/stat.h>
@@ -109,8 +111,40 @@ bool CDBEnv::Open(const boost::filesystem::path& pathIn)
             DB_RECOVER |
             nEnvFlags,
         S_IRUSR | S_IWUSR);
-    if (ret != 0)
-        return error("CDBEnv::Open : Error %d opening database environment: %s\n", ret, DbEnv::strerror(ret));
+    if (ret != 0) {
+        // Soft-recover: quarantine broken BDB env logs (keep wallet.dat / chainstate).
+        LogPrintf("CDBEnv::Open : Error %d opening database environment: %s — attempting quarantine retry\n",
+                  ret, DbEnv::strerror(ret));
+        try {
+            boost::filesystem::path quarantine = pathIn / "backups" /
+                ("bdb-auto-" + std::to_string((long long)time(NULL)));
+            TryCreateDirectory(pathIn / "backups");
+            TryCreateDirectory(quarantine);
+            if (boost::filesystem::exists(pathLogDir)) {
+                boost::filesystem::rename(pathLogDir, quarantine / "database");
+                LogPrintf("CDBEnv::Open : quarantined database/ -> %s\n", quarantine.string());
+            }
+            TryCreateDirectory(pathLogDir);
+            boost::filesystem::remove(pathErrorFile);
+        } catch (const std::exception& e) {
+            LogPrintf("CDBEnv::Open : quarantine failed: %s\n", e.what());
+            return error("CDBEnv::Open : Error %d opening database environment: %s\n", ret, DbEnv::strerror(ret));
+        }
+        ret = dbenv->open(strPath.c_str(),
+            DB_CREATE |
+                DB_INIT_LOCK |
+                DB_INIT_LOG |
+                DB_INIT_MPOOL |
+                DB_INIT_TXN |
+                DB_THREAD |
+                DB_RECOVER |
+                nEnvFlags,
+            S_IRUSR | S_IWUSR);
+        if (ret != 0)
+            return error("CDBEnv::Open : Error %d opening database environment after quarantine: %s\n",
+                         ret, DbEnv::strerror(ret));
+        LogPrintf("CDBEnv::Open : recovered after BDB env quarantine\n");
+    }
 
     fDbEnvInit = true;
     fMockDb = false;

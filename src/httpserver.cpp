@@ -20,6 +20,8 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <signal.h>
+#include <deque>
+#include <exception>
 #include <future>
 
 #include <event2/event.h>
@@ -49,7 +51,26 @@ public:
     }
     void operator()()
     {
-        func(req.get(), path);
+        // Guard against null request (observed as bitcoin-httpworker SEGV at 0).
+        if (!req) {
+            LogPrintf("HTTPWorkItem: dropping work item with null HTTPRequest for path %s\n", path);
+            return;
+        }
+        try {
+            func(req.get(), path);
+        } catch (const std::exception& e) {
+            LogPrintf("HTTPWorkItem: handler exception for %s: %s\n", path, e.what());
+            try {
+                req->WriteReply(HTTP_INTERNAL, "Internal error");
+            } catch (...) {
+            }
+        } catch (...) {
+            LogPrintf("HTTPWorkItem: unknown handler exception for %s\n", path);
+            try {
+                req->WriteReply(HTTP_INTERNAL, "Internal error");
+            } catch (...) {
+            }
+        }
     }
 
     std::unique_ptr<HTTPRequest> req;
@@ -285,12 +306,17 @@ static void http_request_cb(struct evhttp_request* req, void* arg)
 
     // Dispatch to worker thread
     if (i != iend) {
+        if (!workQueue) {
+            hreq->WriteReply(HTTP_INTERNAL, "HTTP work queue unavailable");
+            return;
+        }
         std::unique_ptr<HTTPWorkItem> item(new HTTPWorkItem(hreq.release(), path, i->handler));
-        assert(workQueue);
         if (workQueue->Enqueue(item.get()))
             item.release(); /* if true, queue took ownership */
-        else
-            item->req->WriteReply(HTTP_INTERNAL, "Work queue depth exceeded");
+        else {
+            if (item->req)
+                item->req->WriteReply(HTTP_INTERNAL, "Work queue depth exceeded");
+        }
     } else {
         hreq->WriteReply(HTTP_NOTFOUND);
     }
@@ -356,7 +382,17 @@ static bool HTTPBindAddresses(struct evhttp* http)
 static void HTTPWorkQueueRun(WorkQueue<HTTPClosure>* queue)
 {
     RenameThread("bitcoin-httpworker");
-    queue->Run();
+    if (!queue) {
+        LogPrintf("HTTPWorkQueueRun: null work queue — exiting worker\n");
+        return;
+    }
+    try {
+        queue->Run();
+    } catch (const std::exception& e) {
+        LogPrintf("HTTPWorkQueueRun: worker fatal exception: %s\n", e.what());
+    } catch (...) {
+        LogPrintf("HTTPWorkQueueRun: worker fatal unknown exception\n");
+    }
 }
 
 /** libevent event log callback */
