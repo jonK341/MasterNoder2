@@ -57,6 +57,10 @@
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
+
+#include <boost/bind.hpp>
+using namespace boost::placeholders;
+
 const QString BitcoinGUI::DEFAULT_WALLET = "~Default";
 
 BitcoinGUI::BitcoinGUI(const NetworkStyle* networkStyle, QWidget* parent) : QMainWindow(parent),

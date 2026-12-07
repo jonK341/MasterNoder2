@@ -26,6 +26,10 @@
 #include <QSet>
 #include <QTimer>
 
+
+#include <boost/bind.hpp>
+using namespace boost::placeholders;
+
 using namespace std;
 
 WalletModel::WalletModel(CWallet* wallet, OptionsModel* optionsModel, QObject* parent) : QObject(parent), wallet(wallet), optionsModel(optionsModel), addressTableModel(0),

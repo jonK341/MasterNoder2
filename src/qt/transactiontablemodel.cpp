@@ -27,6 +27,10 @@
 #include <QList>
 
 // Amount column is right-aligned it contains numbers
+
+#include <boost/bind.hpp>
+using namespace boost::placeholders;
+
 static int column_alignments[] = {
     Qt::AlignLeft | Qt::AlignVCenter, /* status */
     Qt::AlignLeft | Qt::AlignVCenter, /* watchonly */
